@@ -10,6 +10,14 @@
    
     "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taniashahida-dev/Event-hive.git"
+  },
+    "bugs": {
+    "url": "https://github.com/taniashahida-dev/Event-hive/issues"
+  },
+  "homepage": "https://github.com/taniashahida-dev/Event-hive#readme",
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.19",
