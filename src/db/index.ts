@@ -6,9 +6,14 @@ export const pool = new Pool({
 });
 // console.log(pool);
 
+let initPromise: Promise<void> | null = null;
+
 export const initDB = async () => {
-  try {
-    await pool.query(`
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      await pool.query(`
       CREATE TABLE IF NOT EXISTS users(
       id SERIAL PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
@@ -19,7 +24,7 @@ export const initDB = async () => {
       updated_at TIMESTAMP DEFAULT NOW()
       );
       `);
-    await pool.query(`
+      await pool.query(`
     CREATE TABLE IF NOT EXISTS events (
         id SERIAL PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
@@ -35,7 +40,7 @@ export const initDB = async () => {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
       `);
-    await pool.query(`
+      await pool.query(`
     CREATE TABLE IF NOT EXISTS bookings (
         id SERIAL PRIMARY KEY,
         event_id INT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -48,9 +53,16 @@ export const initDB = async () => {
       );
       `);
 
-    console.log("Database connected!!");
-  } catch (error) {
-    console.log(error);
-    process.exit(1);
-  }
+      console.log("Database connected!!");
+    } catch (error) {
+      initPromise = null;
+      console.log(error);
+      if (!process.env.VERCEL) {
+        process.exit(1);
+      }
+      throw error;
+    }
+  })();
+
+  return initPromise;
 };
