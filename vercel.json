@@ -1,9 +1,12 @@
 {
   "version": 2,
-  "rewrites": [
+  "builds": [
     {
-      "source": "/(.*)",
-      "destination": "/dist/server.js"
+      "src": "dist/server.js",
+      "use": "@vercel/node",
+       "config": {
+        "includeFiles": ["node_modules/bcrypt/**"]
+      }
     }
   ],
   "routes": [

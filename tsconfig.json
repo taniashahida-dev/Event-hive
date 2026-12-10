@@ -10,7 +10,7 @@
     "module": "esnext",
     "target": "esnext",
    "moduleResolution": "bundler",
-
+  "lib": ["esnext"],
     "types": ["node"],
     // and npm install -D @types/node
 
@@ -19,9 +19,7 @@
     "declaration": true,
     "declarationMap": true,
 
-    // Stricter Typechecking Options
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
+   
 
     "strict": true,
    
@@ -31,6 +29,6 @@
     "moduleDetection": "force",
     "skipLibCheck": true,
   },
-    "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+    "include": ["src/**/*"],
+
 }

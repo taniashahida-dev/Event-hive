@@ -9,7 +9,7 @@ import globalErrorHandler from "./middleware/error.middleware";
 import { EventRoutes } from "./modules/event/event.route";
 import { BookingRoutes } from "./modules/booking/booking.route";
 
-const app: Application = express();
+const app = express();
 
 app.use(express.json());
 app.use(express.text());
