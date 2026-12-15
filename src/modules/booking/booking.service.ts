@@ -6,18 +6,31 @@ import AppError from "../../utils/AppError";
 const bookTickets = async (userId: number, payload: any) => {
   const { event_id, tickets_booked } = payload;
 
-  if (!event_id || !tickets_booked || Number(tickets_booked) <= 0) {
-    throw new AppError(400, "Valid event_id and tickets_booked (greater than 0) are required");
-  }
 
-  const tickets = Number(tickets_booked);
+const eventId = Number(event_id);
+const tickets = Number(tickets_booked);
+
+if (
+  !Number.isInteger(eventId) ||
+  eventId <= 0 ||
+  !Number.isInteger(tickets) ||
+  tickets <= 0
+) {
+  throw new AppError(
+    400,
+    "event_id and tickets_booked must be positive integers"
+  );
+}
+
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-
-    const eventResult = await client.query(`SELECT * FROM events WHERE id = $1 FOR UPDATE`, [event_id]);
+const eventResult = await client.query(
+  `SELECT * FROM events WHERE id = $1 FOR UPDATE`,
+  [eventId]
+);
     const event = eventResult.rows[0];
 
     if (!event) {
@@ -43,14 +56,14 @@ const bookTickets = async (userId: number, payload: any) => {
       `UPDATE events 
        SET available_seats = available_seats - $1, updated_at = NOW() 
        WHERE id = $2`,
-      [tickets, event_id]
+      [tickets, eventId]
     );
 
     const bookingResult = await client.query(
       `INSERT INTO bookings (event_id, attendee_id, tickets_booked, total_price, status)
        VALUES ($1, $2, $3, $4, 'confirmed')
        RETURNING *`,
-      [event_id, userId, tickets, totalPrice]
+      [eventId, userId, tickets, totalPrice]
     );
 
     await client.query("COMMIT");

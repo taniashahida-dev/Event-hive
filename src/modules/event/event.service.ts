@@ -94,23 +94,16 @@ const getSingleEvent = async (id: string) => {
   };
 };
 
-const updateEvent = async (id: string, organizerId: number, payload: any) => {
+
+const updateEvent = async (
+  id: string,
+  organizerId: number,
+  payload: any
+) => {
   const eventId = Number(id);
-  if (isNaN(eventId)) {
+
+  if (!Number.isInteger(eventId) || eventId <= 0) {
     throw new AppError(400, "Invalid event ID");
-  }
-
-  const eventResult = await pool.query(`SELECT * FROM events WHERE id = $1`, [
-    eventId,
-  ]);
-  const existingEvent = eventResult.rows[0];
-
-  if (!existingEvent) {
-    throw new AppError(404, "Event not found");
-  }
-
-  if (existingEvent.organizer_id !== organizerId) {
-    throw new AppError(403, "You are not authorized to update this event");
   }
 
   const allowedFields = [
@@ -122,30 +115,104 @@ const updateEvent = async (id: string, organizerId: number, payload: any) => {
     "total_seats",
     "price",
   ];
-  const setClauses: string[] = [];
-  const values: any[] = [];
-  let paramIndex = 1;
 
-  for (const field of allowedFields) {
-    if (payload[field] !== undefined) {
-      if (field === "total_seats") {
-        const newTotalSeats = Number(payload.total_seats);
-        if (isNaN(newTotalSeats) || newTotalSeats <= 0) {
-          throw new AppError(400, "Total seats must be greater than 0");
+  // Reject fields that are not allowed
+  const receivedFields = Object.keys(payload || {});
+
+  if (
+    receivedFields.length === 0 ||
+    receivedFields.some((field) => !allowedFields.includes(field))
+  ) {
+    throw new AppError(400, "Please provide valid fields for update");
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Lock the event row during update
+    const eventResult = await client.query(
+      "SELECT * FROM events WHERE id = $1 FOR UPDATE",
+      [eventId]
+    );
+
+    const existingEvent = eventResult.rows[0];
+
+    if (!existingEvent) {
+      throw new AppError(404, "Event not found");
+    }
+
+    if (existingEvent.organizer_id !== organizerId) {
+      throw new AppError(
+        403,
+        "You are not authorized to update this event"
+      );
+    }
+
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
+
+    for (const field of allowedFields) {
+      if (payload[field] === undefined) {
+        continue;
+      }
+
+      const value = payload[field];
+
+      if (
+        ["title", "description", "category", "location"].includes(field)
+      ) {
+        if (typeof value !== "string" || !value.trim()) {
+          throw new AppError(400, `${field} must be a non-empty string`);
         }
 
-        const soldResult = await pool.query(
-          `SELECT COALESCE(SUM(tickets_booked), 0) AS sold 
-           FROM bookings 
+        setClauses.push(`${field} = $${paramIndex++}`);
+        values.push(value.trim());
+      } else if (field === "date") {
+        if (typeof value !== "string" || isNaN(Date.parse(value))) {
+          throw new AppError(400, "Invalid event date");
+        }
+
+        setClauses.push(`date = $${paramIndex++}`);
+        values.push(value);
+      } else if (field === "price") {
+        const price = Number(value);
+
+        if (!Number.isFinite(price) || price < 0) {
+          throw new AppError(400, "Price cannot be negative");
+        }
+
+        setClauses.push(`price = $${paramIndex++}`);
+        values.push(price);
+      } else if (field === "total_seats") {
+        const newTotalSeats = Number(value);
+
+        if (
+          !Number.isInteger(newTotalSeats) ||
+          newTotalSeats <= 0
+        ) {
+          throw new AppError(
+            400,
+            "Total seats must be a positive integer"
+          );
+        }
+
+        // Count all confirmed bookings
+        const soldResult = await client.query(
+          `SELECT COALESCE(SUM(tickets_booked), 0) AS sold
+           FROM bookings
            WHERE event_id = $1 AND status = 'confirmed'`,
-          [eventId],
+          [eventId]
         );
+
         const soldTickets = Number(soldResult.rows[0].sold);
 
         if (newTotalSeats < soldTickets) {
           throw new AppError(
             400,
-            "New total seats cannot be less than already sold tickets",
+            "New total seats cannot be less than already sold tickets"
           );
         }
 
@@ -156,62 +223,92 @@ const updateEvent = async (id: string, organizerId: number, payload: any) => {
 
         setClauses.push(`available_seats = $${paramIndex++}`);
         values.push(newAvailableSeats);
-      } else {
-        if (field === "price" && Number(payload.price) < 0) {
-          throw new AppError(400, "Price cannot be negative");
-        }
-        setClauses.push(`${field} = $${paramIndex++}`);
-        values.push(payload[field]);
       }
     }
+
+    if (setClauses.length === 0) {
+      throw new AppError(400, "No valid fields provided for update");
+    }
+
+    setClauses.push("updated_at = NOW()");
+
+    values.push(eventId);
+
+    const updateQuery = `
+      UPDATE events
+      SET ${setClauses.join(", ")}
+      WHERE id = $${paramIndex}
+      RETURNING *
+    `;
+
+    const updatedResult = await client.query(updateQuery, values);
+
+    await client.query("COMMIT");
+
+    return updatedResult.rows[0];
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-
-  if (setClauses.length === 0) {
-    throw new AppError(400, "No valid fields provided for update");
-  }
-
-  setClauses.push(`updated_at = NOW()`);
-
-  values.push(eventId);
-  const query = `
-    UPDATE events 
-    SET ${setClauses.join(", ")} 
-    WHERE id = $${paramIndex} 
-    RETURNING *
-  `;
-
-  const updatedResult = await pool.query(query, values);
-  return updatedResult.rows[0];
 };
+
 
 const deleteEvent = async (id: string, organizerId: number) => {
   const eventId = Number(id);
-  if (isNaN(eventId)) {
+
+  if (!Number.isInteger(eventId) || eventId <= 0) {
     throw new AppError(400, "Invalid event ID");
   }
 
-  const eventResult = await pool.query(`SELECT * FROM events WHERE id = $1`, [
-    eventId,
-  ]);
-  const existingEvent = eventResult.rows[0];
+  const client = await pool.connect();
 
-  if (!existingEvent) {
-    throw new AppError(404, "Event not found");
+  try {
+    await client.query("BEGIN");
+
+    const eventResult = await client.query(
+      "SELECT * FROM events WHERE id = $1 FOR UPDATE",
+      [eventId]
+    );
+
+    const existingEvent = eventResult.rows[0];
+
+    if (!existingEvent) {
+      throw new AppError(404, "Event not found");
+    }
+
+    if (existingEvent.organizer_id !== organizerId) {
+      throw new AppError(
+        403,
+        "You are not authorized to delete this event"
+      );
+    }
+
+    const confirmedBookings = await client.query(
+      `SELECT id
+       FROM bookings
+       WHERE event_id = $1 AND status = 'confirmed'
+       LIMIT 1`,
+      [eventId]
+    );
+
+    if (confirmedBookings.rows.length > 0) {
+      throw new AppError(
+        400,
+        "Cannot delete event with confirmed bookings"
+      );
+    }
+
+    await client.query("DELETE FROM events WHERE id = $1", [eventId]);
+
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-
-  if (existingEvent.organizer_id !== organizerId) {
-    throw new AppError(403, "You are not authorized to delete this event");
-  }
-
-  const confirmedBookings = await pool.query(
-    `SELECT id FROM bookings WHERE event_id = $1 AND status = 'confirmed' LIMIT 1`,
-    [eventId],
-  );
-
-  if (confirmedBookings.rows.length > 0) {
-    throw new AppError(400, "Cannot delete event with confirmed bookings");
-  }
-  await pool.query(`DELETE FROM events WHERE id = $1`, [eventId]);
 };
 
 export const EventServices = {

@@ -8,6 +8,32 @@ import AppError from "../../utils/AppError";
 const signupUser = async (payload: ISignupPayload) => {
   const { name, email, password, role = "attendee" } = payload;
 
+  if (
+    typeof name !== "string" ||
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !name.trim() ||
+    !email.trim() ||
+    !password.trim()
+  ) {
+    throw new AppError(400, "Name, email and password are required");
+  }
+
+
+    const normalizedEmail = email.trim().toLowerCase();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!emailPattern.test(normalizedEmail)) {
+    throw new AppError(400, "Please provide a valid email address");
+  }
+
+  const role_ = payload.role ?? "attendee";
+
+  if (role_ !== "attendee" && role_ !== "organizer") {
+    throw new AppError(400, "Role must be attendee or organizer");
+  }
+
+
   const existingUser = await pool.query(
     "SELECT id FROM users WHERE email = $1",
     [email],
@@ -15,23 +41,41 @@ const signupUser = async (payload: ISignupPayload) => {
 
   if (existingUser.rows.length > 0) {
     console.log("409, 'Email is already registered'");
-    throw new Error("409, 'Email is already registered'");
+    throw new AppError(409, 'Email is already registered');
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const result = await pool.query(
-    `INSERT INTO users (name, email, password, role)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, name, email, role, created_at, updated_at`,
-    [name, email, hashedPassword, role],
-  );
+  try {
+    const result = await pool.query(
+      `INSERT INTO users (name, email, password, role)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, name, email, role, created_at, updated_at`,
+      [name.trim(), normalizedEmail, hashedPassword, role]
+    );
 
-  return result.rows[0];
+    return result.rows[0];
+  } catch (error: any) {
+  
+    if (error.code === "23505") {
+      throw new AppError(409, "Email is already registered");
+    }
+
+    throw error;
+  }
 };
 
 const loginUser = async (payload: ILoginPayload) => {
   const { email, password } = payload;
+    if (
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !email.trim() ||
+    !password
+  ) {
+    throw new AppError(400, "Email and password are required");
+  }
+
 
   const result = await pool.query(
     "SELECT id, name, email, password, role FROM users WHERE email = $1",
