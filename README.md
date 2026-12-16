@@ -60,7 +60,7 @@ The platform is built with Node.js, TypeScript, Express.js, and PostgreSQL, foll
 | Native `pg` | Database Connection Pool |
 | bcrypt | Password Hashing |
 | jsonwebtoken | JWT Authentication |
-| Zod | Request Validation (if implemented) |
+
 
 ---
 
@@ -127,7 +127,7 @@ npm install
 Create a `.env` file in the root directory.
 
 ```env
-PORT=5000
+PORT=8000
 DATABASE_URL=postgresql://username:password@localhost:5432/eventhive
 JWT_SECRET=your_super_secret_jwt_key
 JWT_EXPIRES_IN=7d
@@ -148,7 +148,7 @@ npm run dev
 The server will run at:
 
 ```text
-http://localhost:5000
+http://localhost:8000
 ```
 
 ---
@@ -789,7 +789,7 @@ The technical interview videos cover two topics from the assignment's interview 
 
 ## 👩‍💻 Author
 
-**Tania Shahida**
+**Tania**
 
 - GitHub: [taniashahida-dev](https://github.com/taniashahida-dev)
 - Project: [EventHive](https://github.com/taniashahida-dev/Event-hive)

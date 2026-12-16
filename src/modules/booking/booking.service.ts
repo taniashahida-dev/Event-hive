@@ -110,9 +110,15 @@ const getUserBookings = async (userId: number) => {
   }));
 };
 
+
 const cancelBooking = async (bookingIdParam: string, userId: number) => {
   const bookingId = Number(bookingIdParam);
-  if (isNaN(bookingId)) {
+
+  // Validate booking ID
+  if (
+    !Number.isInteger(bookingId) ||
+    bookingId <= 0
+  ) {
     throw new AppError(400, "Invalid booking ID");
   }
 
@@ -128,11 +134,13 @@ const cancelBooking = async (bookingIdParam: string, userId: number) => {
        WHERE b.id = $1 FOR UPDATE`,
       [bookingId]
     );
+
     const booking = result.rows[0];
 
     if (!booking) {
       throw new AppError(404, "Booking not found");
     }
+
     if (booking.attendee_id !== userId) {
       throw new AppError(403, "You are not authorized to cancel this booking");
     }
@@ -152,6 +160,7 @@ const cancelBooking = async (bookingIdParam: string, userId: number) => {
        RETURNING *`,
       [bookingId]
     );
+
     await client.query(
       `UPDATE events 
        SET available_seats = available_seats + $1, updated_at = NOW() 
@@ -160,7 +169,9 @@ const cancelBooking = async (bookingIdParam: string, userId: number) => {
     );
 
     await client.query("COMMIT");
+
     return updatedBooking.rows[0];
+
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -168,6 +179,7 @@ const cancelBooking = async (bookingIdParam: string, userId: number) => {
     client.release();
   }
 };
+
 
 export const BookingServices = {
   bookTickets,

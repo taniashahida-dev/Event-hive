@@ -1,40 +1,87 @@
 import { pool } from "../../db";
 import AppError from "../../utils/AppError";
 
-const createEvent = async (organizerId: number, payload: any) => {
-  const { title, description, category, date, location, total_seats, price } =
-    payload;
 
+const createEvent = async (organizerId: number, payload: any) => {
+  const {
+    title,
+    description,
+    category,
+    date,
+    location,
+    total_seats,
+    price,
+  } = payload;
+
+  // Check required fields
   if (
     !title ||
     !description ||
     !category ||
     !date ||
     !location ||
-    !total_seats ||
+    total_seats === undefined ||
     price === undefined
   ) {
     throw new AppError(400, "All fields are required");
   }
 
-  if (total_seats <= 0 || price < 0) {
-    throw new AppError(400, "Invalid total_seats or price");
+  // Validate text fields
+  if (
+    typeof title !== "string" || !title.trim() ||
+    typeof description !== "string" || !description.trim() ||
+    typeof category !== "string" || !category.trim() ||
+    typeof location !== "string" || !location.trim()
+  ) {
+    throw new AppError(400, "Invalid event information");
+  }
+
+  // Validate total seats
+  if (
+    typeof total_seats !== "number" ||
+    !Number.isInteger(total_seats) ||
+    total_seats <= 0
+  ) {
+    throw new AppError(
+      400,
+      "Total seats must be a positive integer"
+    );
+  }
+
+  if (
+    typeof price !== "number" ||
+    !Number.isFinite(price) ||
+    price < 0
+  ) {
+    throw new AppError(
+      400,
+      "Price must be a valid non-negative number"
+    );
+  }
+
+  if (
+    typeof date !== "string" ||
+    isNaN(Date.parse(date))
+  ) {
+    throw new AppError(400, "Invalid event date");
   }
 
   const result = await pool.query(
-    `INSERT INTO events (title, description, category, date, location, total_seats, available_seats, price, organizer_id)
+    `INSERT INTO events
+      (title, description, category, date, location,
+       total_seats, available_seats, price, organizer_id)
      VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8)
      RETURNING *`,
     [
-      title,
-      description,
-      category,
+      title.trim(),
+      description.trim(),
+      category.trim(),
       date,
-      location,
+      location.trim(),
       total_seats,
       price,
       organizerId,
-    ],
+    ]
   );
 
   return result.rows[0];
